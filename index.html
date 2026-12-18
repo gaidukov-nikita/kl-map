@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kuala Lumpur - places from videos</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+<style>
+  :root { --bg:#fff; --panel:#f7f7f9; --line:#e3e3e8; --txt:#1c1c22; --mut:#6b6b76; --acc:#1f3a5f; }
+  * { box-sizing: border-box; }
+  html,body { height:100%; margin:0; font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; color:var(--txt); }
+  #app { display:flex; height:100%; }
+  #side { width:380px; max-width:42vw; display:flex; flex-direction:column; border-right:1px solid var(--line); background:var(--bg); }
+  #head { padding:12px 14px; border-bottom:1px solid var(--line); }
+  #head h1 { font-size:16px; margin:0 0 8px; }
+  #q { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-size:14px; }
+  #chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .chip { border:1px solid var(--line); background:#fff; border-radius:999px; padding:3px 10px; cursor:pointer; font-size:12px; display:flex; align-items:center; gap:6px; user-select:none; }
+  .chip.off { opacity:.4; }
+  .dot { width:10px; height:10px; border-radius:50%; display:inline-block; }
+  #tools { display:flex; gap:8px; margin-top:8px; align-items:center; flex-wrap:wrap; font-size:12px; color:var(--mut); }
+  #tools label { display:flex; gap:4px; align-items:center; cursor:pointer; }
+  button.btn { border:1px solid var(--line); background:#fff; border-radius:8px; padding:5px 9px; cursor:pointer; font-size:12px; }
+  button.btn.pri { background:var(--acc); color:#fff; border-color:var(--acc); }
+  #count { padding:6px 14px; font-size:12px; color:var(--mut); border-bottom:1px solid var(--line); background:var(--panel); }
+  #list { overflow:auto; flex:1; }
+  .item { padding:9px 14px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .item:hover { background:var(--panel); }
+  .item .t { font-weight:600; display:flex; gap:8px; align-items:center; }
+  .item .m { color:var(--mut); font-size:12px; margin-top:2px; }
+  .tag { font-size:10px; border-radius:4px; padding:1px 5px; background:#eee; color:#555; font-weight:500; }
+  .tag.approx { background:#fff1d6; color:#8a5a00; }
+  .tag.none { background:#fde2e2; color:#9b1c1c; }
+  .tag.multi { background:#e1f3e4; color:#1b6b2c; }
+  #mapwrap { flex:1; position:relative; }
+  #map { position:absolute; inset:0; }
+  .pop { max-width:260px; }
+  .pop h3 { margin:0 0 2px; font-size:15px; }
+  .pop .c { color:#666; font-size:12px; margin-bottom:6px; }
+  .pop .n { margin:6px 0; }
+  .pop a.go { display:inline-block; margin-top:6px; background:#1a73e8; color:#fff!important; text-decoration:none; padding:5px 10px; border-radius:6px; font-size:12px; }
+  .pin { width:14px; height:14px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.35), 0 1px 4px rgba(0,0,0,.4); }
+  .pin.approx { border-style:dashed; border-color:#333; }
+  @media (max-width: 760px) { #app { flex-direction:column-reverse; } #side { width:100%; max-width:none; height:45%; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="side">
+    <div id="head">
+      <h1>Kuala Lumpur places <span style="font-weight:400;color:var(--mut)">from 12 videos</span></h1>
+      <input id="q" placeholder="Search name, area, notes...">
+      <div id="chips"></div>
+      <div id="tools">
+        <label><input type="checkbox" id="multi"> only in 2+ videos</label>
+        <label><input type="checkbox" id="hideLow"> hide low confidence</label>
+        <span style="flex:1"></span>
+        <button class="btn" id="gbtn">Use Google Maps</button>
+      </div>
+    </div>
+    <div id="count"></div>
+    <div id="list"></div>
+  </div>
+  <div id="mapwrap"><div id="map"></div></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+const PLACES = [{"id": 1, "name": "Jalan Tunku Putra Lookout Point", "cat": "Viewpoint", "group": "Sights", "area": "Kuala Lumpur (near Bukit Tunku)", "notes": "Skyline viewpoint, best at sunrise; cyclists and joggers", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": 3.1628407, "lon": 101.6773198, "loc": "approx", "mapsUrl": "https://maps.app.goo.gl/KXRN58AsCi96uhGG9"}, {"id": 2, "name": "Lookout Point @ Changkat Tunku", "cat": "Viewpoint", "group": "Sights", "area": "Changkat Tunku", "notes": "Second viewpoint further along; cyclist hangout", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": 3.1628407, "lon": 101.6773198, "loc": "exact", "mapsUrl": "https://maps.app.goo.gl/Vb4YbsSAFK52xFGa9"}, {"id": 3, "name": "Perdana Botanical Gardens", "cat": "Park", "group": "Sights", "area": "Kuala Lumpur", "notes": "Green park, picnics, jogging; Merdeka 118 visible behind the trees", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": 3.1437954, "lon": 101.6848169, "loc": "exact", "mapsUrl": "https://maps.app.goo.gl/NdE44VvqK7nSaMG6A"}, {"id": 4, "name": "KLCC Park", "cat": "Park", "group": "Sights", "area": "KLCC", "notes": "Petronas Twin Towers view, old Ficus elastica trees", "price": "", "src": "V1, V4", "n": 2, "conf": "High", "lat": 3.1555803, "lon": 101.7147801, "loc": "exact", "mapsUrl": "https://maps.app.goo.gl/WDxKk9iod4pRXP7o9"}, {"id": 5, "name": "Petronas Twin Towers", "cat": "Landmark", "group": "Sights", "area": "KLCC", "notes": "", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": 3.1579679, "lon": 101.7112048, "loc": "exact", "mapsUrl": ""}, {"id": 6, "name": "Batu Caves", "cat": "Attraction / Temple", "group": "Sights", "area": "Gombak, Selangor", "notes": "", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": 3.2302456, "lon": 101.6712727, "loc": "exact", "mapsUrl": ""}, {"id": 7, "name": "Thean Hou Temple", "cat": "Attraction / Temple", "group": "Sights", "area": "Kuala Lumpur", "notes": "", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": 3.1218431, "lon": 101.6876446, "loc": "exact", "mapsUrl": ""}, {"id": 8, "name": "Putrajaya", "cat": "Day trip", "group": "Sights", "area": "Putrajaya", "notes": "", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": 2.9264, "lon": 101.6964, "loc": "approx", "mapsUrl": ""}, {"id": 9, "name": "Anjung Floria", "cat": "Park / Garden", "group": "Sights", "area": "Putrajaya", "notes": "", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": 2.9150052, "lon": 101.6803885, "loc": "exact", "mapsUrl": ""}, {"id": 10, "name": "Tamarind Square", "cat": "Green space / dining", "group": "Stay & activities", "area": "Kuala Lumpur (Tamarind Square)", "notes": "Green space; The Botanist cafe is here", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": 2.9200269, "lon": 101.6365993, "loc": "exact", "mapsUrl": ""}, {"id": 11, "name": "River of Life", "cat": "Attraction / Waterfront", "group": "Sights", "area": "Jalan Benteng, City Centre", "notes": "Confluence of Klang & Gombak rivers; ONO and Muara Arts are on its bank", "price": "", "src": "V2, V4, I6", "n": 3, "conf": "High", "lat": 3.1472253, "lon": 101.695192, "loc": "exact", "mapsUrl": ""}, {"id": 12, "name": "Kwai Chai Hong", "cat": "Attraction / Alley murals", "group": "Sights", "area": "Chinatown / Petaling Street area", "notes": "Mural alley, heritage lane", "price": "", "src": "V1, V2, V4", "n": 3, "conf": "High", "lat": 3.1416091, "lon": 101.6977314, "loc": "exact", "mapsUrl": "https://maps.app.goo.gl/biejVSn9bRrXnYkf7"}, {"id": 13, "name": "Chinatown", "cat": "Area", "group": "Sights", "area": "Kuala Lumpur", "notes": "", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": 3.1437, "lon": 101.6977, "loc": "approx", "mapsUrl": ""}, {"id": 14, "name": "Petaling Street (Market)", "cat": "Market / Area", "group": "Sights", "area": "Chinatown", "notes": "", "price": "", "src": "V2, V4", "n": 2, "conf": "High", "lat": 3.1434705, "lon": 101.6977375, "loc": "exact", "mapsUrl": ""}, {"id": 15, "name": "Bukit Bintang", "cat": "Area / Shopping district", "group": "Shopping", "area": "Kuala Lumpur", "notes": "", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": 3.1460953, "lon": 101.7114762, "loc": "exact", "mapsUrl": ""}, {"id": 16, "name": "Central Market (Pasar Seni)", "cat": "Market / Crafts", "group": "Sights", "area": "Medan Pasar / City Centre", "notes": "Seen near KL souvenir shopping", "price": "", "src": "V4", "n": 1, "conf": "Medium", "lat": 3.1440818, "lon": 101.6954483, "loc": "exact", "mapsUrl": ""}, {"id": 17, "name": "Pasar Pagi (Morning Market), Taman Muda", "cat": "Market", "group": "Sights", "area": "Taman Muda", "notes": "Local morning market; cheap breakfast, fresh fish, jambu fruit", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": 3.1208606, "lon": 101.759466, "loc": "exact", "mapsUrl": "https://maps.app.goo.gl/wgG2pXstNuWyspVa6"}, {"id": 18, "name": "Retro downtown shopping strip (opposite Pavilion KL)", "cat": "Area / Retro shops", "group": "Shopping", "area": "Across from Pavilion KL", "notes": "1970s-built block: cameras, stationery, hardware shops. Name not given in video", "price": "", "src": "V3", "n": 1, "conf": "Low", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 19, "name": "Syed Muhammad Naquib al-Attas Library (ISTAC)", "cat": "Library / Architecture", "group": "Sights", "area": "Kuala Lumpur", "notes": "Alhambra-inspired Islamic architecture; has a 1543 Latin Qur'an translation; cafe free to enter", "price": "Library entry MYR 20", "src": "V1", "n": 1, "conf": "High", "lat": 3.1628407, "lon": 101.6773198, "loc": "approx", "mapsUrl": "https://maps.app.goo.gl/z3DukKTvbiq2rxGx5"}, {"id": 20, "name": "Bank Negara Malaysia Museum and Art Gallery", "cat": "Museum", "group": "Sights", "area": "Kuala Lumpur", "notes": "Money museum; tunnel of RM1 million notes; ancient coins", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": 3.1573789, "lon": 101.6907149, "loc": "exact", "mapsUrl": "https://maps.app.goo.gl/1VXZNqyDdkSzD6qd9"}, {"id": 21, "name": "Muara Arts", "cat": "Art gallery", "group": "Sights", "area": "River of Life, next door to ONO", "notes": "Gallery with Asian art", "price": "", "src": "I6", "n": 1, "conf": "High", "lat": 3.1472253, "lon": 101.695192, "loc": "approx", "mapsUrl": ""}, {"id": 22, "name": "Kompleks Kraf Kuala Lumpur", "cat": "Craft complex / Workshop", "group": "Shopping", "area": "Jalan Conlay", "notes": "Batik painting workshop; traditional crafts shop", "price": "Batik workshop from RM10", "src": "V3", "n": 1, "conf": "High", "lat": 3.1492055, "lon": 101.7188848, "loc": "exact", "mapsUrl": "https://maps.app.goo.gl/ZR8RMMwfhqgWUABe7"}, {"id": 23, "name": "GMBB (creative community mall)", "cat": "Mall / Art & vintage", "group": "Shopping", "area": "Kuala Lumpur (9 floors)", "notes": "100+ local creators, galleries, workshops, stamp rally", "price": "", "src": "V3", "n": 1, "conf": "High", "lat": 3.1447455, "lon": 101.7045274, "loc": "exact", "mapsUrl": "https://maps.app.goo.gl/Avv71ffRLdRhnvdC9"}, {"id": 24, "name": "REX KL", "cat": "Creative hub / Shops / Cafes", "group": "Cafe & drinks", "area": "Kuala Lumpur (Rex Cinema building)", "notes": "Raijin Men, UWU, Peca Tea, Transparent Coffee etc.; photobooth / photo spot", "price": "", "src": "I1, I2, I4", "n": 3, "conf": "High", "lat": 3.1449909, "lon": 101.6983391, "loc": "approx", "mapsUrl": ""}, {"id": 25, "name": "The Campus Ampang", "cat": "Lifestyle hub", "group": "Sights", "area": "Ampang", "notes": "Former International School of KL; shops, cafes, gym", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": 3.1621846, "lon": 101.7556775, "loc": "exact", "mapsUrl": "https://maps.app.goo.gl/ctr5AGVdc8zFeLs38"}, {"id": 26, "name": "KEDAI KL", "cat": "Artisan marketplace / Cafes", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "Former student residence; workshops (e.g. moss ball)", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": 3.1182663, "lon": 101.6493214, "loc": "exact", "mapsUrl": "https://maps.app.goo.gl/QLiKiicxHYEjKn589"}, {"id": 27, "name": "The Row KL", "cat": "Street of shophouse cafes & boutiques", "group": "Cafe & drinks", "area": "Chow Kit", "notes": "22 pre-war shophouses from the 1940s", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": 3.1582465, "lon": 101.6994905, "loc": "exact", "mapsUrl": "https://maps.app.goo.gl/HsR7D7o2yURc8nu36"}, {"id": 28, "name": "The Exchange TRX", "cat": "Shopping mall", "group": "Shopping", "area": "Tun Razak Exchange", "notes": "Most-recommended mall; many food stalls listed in the Daily Nibbles vlog", "price": "", "src": "V2, V4", "n": 2, "conf": "High", "lat": 3.1425382, "lon": 101.7180795, "loc": "exact", "mapsUrl": ""}, {"id": 29, "name": "Pavilion Kuala Lumpur", "cat": "Shopping mall", "group": "Shopping", "area": "168 Jalan Bukit Bintang", "notes": "", "price": "", "src": "V3, V4", "n": 2, "conf": "High", "lat": 3.149154, "lon": 101.7129531, "loc": "exact", "mapsUrl": ""}, {"id": 30, "name": "Lot 10 (Food Court / Hutong)", "cat": "Food court / Mall", "group": "Food", "area": "Jalan Sultan Ismail, Bukit Bintang", "notes": "Food court; Don Don Donki is also here", "price": "", "src": "V2, V4", "n": 2, "conf": "Medium", "lat": 3.1463524, "lon": 101.7119751, "loc": "exact", "mapsUrl": ""}, {"id": 31, "name": "The Starhill / Starhill Gallery", "cat": "Shopping mall", "group": "Shopping", "area": "Jalan Bukit Bintang", "notes": "Bean Brothers, Eslite Spectrum, Bu Tian Desserts inside", "price": "", "src": "V4", "n": 1, "conf": "High", "lat": 3.1464005, "lon": 101.7108391, "loc": "approx", "mapsUrl": ""}, {"id": 32, "name": "Suria KLCC", "cat": "Shopping mall", "group": "Shopping", "area": "KLCC", "notes": "Kinokuniya, Oriental Kopi inside", "price": "", "src": "V4", "n": 1, "conf": "High", "lat": 3.1573751, "lon": 101.7123797, "loc": "exact", "mapsUrl": ""}, {"id": 33, "name": "Eslite Spectrum Bookstore", "cat": "Bookstore", "group": "Shopping", "area": "Starhill Gallery L1", "notes": "", "price": "", "src": "V4", "n": 1, "conf": "High", "lat": 3.1464005, "lon": 101.7108391, "loc": "approx", "mapsUrl": ""}, {"id": 34, "name": "Kinokuniya", "cat": "Bookstore", "group": "Shopping", "area": "Suria KLCC", "notes": "", "price": "", "src": "V4", "n": 1, "conf": "Medium", "lat": 3.1576746, "lon": 101.7126067, "loc": "exact", "mapsUrl": ""}, {"id": 35, "name": "Don Don Donki (Lot 10)", "cat": "Supermarket / Japanese", "group": "Shopping", "area": "Lot 10 Shopping Mall, Bukit Bintang", "notes": "", "price": "", "src": "V4", "n": 1, "conf": "High", "lat": 3.1463743, "lon": 101.7118351, "loc": "exact", "mapsUrl": ""}, {"id": 36, "name": "13 De Marzo", "cat": "Fashion shop", "group": "Shopping", "area": "Pavilion KL, Lot C3.10.04 & E3", "notes": "", "price": "", "src": "V4", "n": 1, "conf": "High", "lat": 3.1480011, "lon": 101.713539, "loc": "approx", "mapsUrl": ""}, {"id": 37, "name": "The Parent Company (Testing Lab)", "cat": "Shop", "group": "Shopping", "area": "Lot 1.5, Ansa Hotel, 101 Jalan Bukit Bintang", "notes": "", "price": "", "src": "V4", "n": 1, "conf": "Medium", "lat": 3.1464, "lon": 101.7115, "loc": "approx", "mapsUrl": ""}, {"id": 38, "name": "Famous Amos (TRX)", "cat": "Cookies shop", "group": "Cafe & drinks", "area": "The Exchange TRX", "notes": "Original chocolate chip", "price": "9/10", "src": "V4", "n": 1, "conf": "High", "lat": 3.1425382, "lon": 101.7180795, "loc": "approx", "mapsUrl": ""}, {"id": 39, "name": "Care Bears shop / Airlines blindbox", "cat": "Toy shop", "group": "Shopping", "area": "Bukit Bintang (Pavilion area)", "notes": "", "price": "", "src": "V4", "n": 1, "conf": "Low", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 40, "name": "Madam Kwan's", "cat": "Restaurant (Malaysian)", "group": "Food", "area": "The Exchange TRX (C.36.0) - also KLCC", "notes": "Starter for 2, nasi lemak beef rendang, iced teh tarik", "price": "Starter for 2 10/10", "src": "V4, I1", "n": 2, "conf": "High", "lat": 3.1567627, "lon": 101.7119661, "loc": "exact", "mapsUrl": ""}, {"id": 41, "name": "Restoran New Kai Seng Seafood", "cat": "Restaurant (seafood)", "group": "Food", "area": "Kuala Lumpur", "notes": "Claypot crab with coconut milk, salted egg prawns, coconut curry crab", "price": "MYR 300 (~73 USD) incl. drinks", "src": "V1", "n": 1, "conf": "High", "lat": 3.1366742, "lon": 101.7068231, "loc": "exact", "mapsUrl": "https://maps.app.goo.gl/UsJA4qa72uFabS6T8"}, {"id": 42, "name": "Choon Guan", "cat": "Restaurant (chicken rice)", "group": "Food", "area": "Kuala Lumpur", "notes": "Chicken rice", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 43, "name": "The Hungry Tapir", "cat": "Restaurant (vegan)", "group": "Food", "area": "Kuala Lumpur", "notes": "Vegan dinner", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": 3.1417953, "lon": 101.6977197, "loc": "exact", "mapsUrl": ""}, {"id": 44, "name": "Guan's", "cat": "Cafe / Local breakfast", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "Local food breakfast", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 45, "name": "Solace", "cat": "Restaurant / Lunch", "group": "Food", "area": "Kuala Lumpur", "notes": "", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": 3.1473747, "lon": 101.7069055, "loc": "exact", "mapsUrl": ""}, {"id": 46, "name": "Sit Sia", "cat": "Restaurant / Dinner", "group": "Food", "area": "Kuala Lumpur", "notes": "", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 47, "name": "Merchant's Lane", "cat": "Cafe / Restaurant", "group": "Food", "area": "Petaling Street area", "notes": "Lunch", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": 3.1410448, "lon": 101.6980959, "loc": "exact", "mapsUrl": ""}, {"id": 48, "name": "PS150", "cat": "Speakeasy bar", "group": "Cafe & drinks", "area": "Petaling Street", "notes": "", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": 3.1434705, "lon": 101.6977375, "loc": "approx", "mapsUrl": ""}, {"id": 49, "name": "Yew Yew", "cat": "Drinks cafe", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "Drink break", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 50, "name": "Boys Don't Fry", "cat": "Restaurant (British fish & chips)", "group": "Food", "area": "Near Pavilion KL / Bukit Bintang", "notes": "Fish & chips, Yorkshire pudding; British owner", "price": "", "src": "V3", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": "https://maps.app.goo.gl/UChCQ9ND65NaCLi18"}, {"id": 51, "name": "Liku-Likoo", "cat": "Cafe / Restaurant (Malay-Japanese fusion)", "group": "Food", "area": "Kuala Lumpur (ex Chinese pharmacy, 2-storey)", "notes": "Belacan sauce, in-house coffee roasting, open till midnight", "price": "", "src": "V3", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": "https://maps.app.goo.gl/HHCkeAhcouq2zWiZ8"}, {"id": 52, "name": "Jiak Kopi", "cat": "Kopitiam", "group": "Food", "area": "Kuala Lumpur (near GMBB)", "notes": "Asam laksa", "price": "", "src": "V3", "n": 1, "conf": "High", "lat": 3.1447455, "lon": 101.7045274, "loc": "approx", "mapsUrl": "https://maps.app.goo.gl/kdyuKoox8attqyeb7"}, {"id": 53, "name": "Baba Low's", "cat": "Restaurant (Nyonya)", "group": "Food", "area": "Bangsar", "notes": "Nyonya dinner", "price": "", "src": "V3", "n": 1, "conf": "High", "lat": 3.1225022, "lon": 101.6711018, "loc": "exact", "mapsUrl": "https://maps.app.goo.gl/NFSQrHcLUjg21dof6"}, {"id": 54, "name": "Tai Ping Lang Restaurant", "cat": "Kopitiam / Breakfast", "group": "Food", "area": "Taman Muda", "notes": "Duck egg fried kuey teow, Thomas Cup (kopi + Milo)", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": 3.1208606, "lon": 101.759466, "loc": "approx", "mapsUrl": "https://maps.app.goo.gl/5z4rgy2VQSgNYpE49"}, {"id": 55, "name": "Ho Kow Hainam Kopitiam", "cat": "Kopitiam", "group": "Food", "area": "Kuala Lumpur (old town)", "notes": "Last stop of the trip", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": 3.1413488, "lon": 101.6976799, "loc": "exact", "mapsUrl": ""}, {"id": 56, "name": "Hock Kee Corner (kopitiam)", "cat": "Kopitiam / Ramen", "group": "Food", "area": "Kuala Lumpur", "notes": "Soup ramen, nasi lemak fried chicken, charcoal polo bun", "price": "9-10/10", "src": "V4", "n": 1, "conf": "Medium", "lat": 3.1411, "lon": 101.7073, "loc": "approx", "mapsUrl": ""}, {"id": 57, "name": "Nam Heong", "cat": "Restaurant (chicken rice)", "group": "Food", "area": "Jalan Sultan, City Centre", "notes": "Steamed village chicken rice", "price": "", "src": "V4", "n": 1, "conf": "Medium", "lat": 3.1449909, "lon": 101.6983391, "loc": "approx", "mapsUrl": ""}, {"id": 58, "name": "Ampang Wanton Mee", "cat": "Local food", "group": "Food", "area": "Ampang", "notes": "", "price": "", "src": "I1", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 59, "name": "Ampang Pork Noodles", "cat": "Local food", "group": "Food", "area": "Ampang", "notes": "", "price": "", "src": "I1", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 60, "name": "ICC Pudu Pork Noodles", "cat": "Local food (hawker)", "group": "Food", "area": "ICC Pudu", "notes": "", "price": "", "src": "I1", "n": 1, "conf": "High", "lat": 3.1380458, "lon": 101.7143711, "loc": "approx", "mapsUrl": ""}, {"id": 61, "name": "Raijin Men", "cat": "Restaurant (ramen)", "group": "Food", "area": "REX KL", "notes": "", "price": "", "src": "I2", "n": 1, "conf": "High", "lat": 3.1449909, "lon": 101.6983391, "loc": "exact", "mapsUrl": ""}, {"id": 62, "name": "Damascus (Beef Shawarma)", "cat": "Restaurant (Middle Eastern)", "group": "Food", "area": "Kuala Lumpur", "notes": "Takeaway / GrabFood night", "price": "7.5/10", "src": "V4", "n": 1, "conf": "Medium", "lat": 3.147269, "lon": 101.711257, "loc": "exact", "mapsUrl": ""}, {"id": 63, "name": "Oriental Kopi", "cat": "Kopitiam", "group": "Food", "area": "Suria KLCC L4", "notes": "Signature nasi lemak, Oriental egg tart", "price": "8.5/10", "src": "V4", "n": 1, "conf": "High", "lat": 3.1573751, "lon": 101.7123797, "loc": "approx", "mapsUrl": ""}, {"id": 64, "name": "Food Republic", "cat": "Food court", "group": "Food", "area": "Pavilion KL", "notes": "Beef brisket lamian", "price": "8/10", "src": "V4", "n": 1, "conf": "Medium", "lat": 3.149154, "lon": 101.7129531, "loc": "approx", "mapsUrl": ""}, {"id": 65, "name": "Honolu Ramen Premier", "cat": "Restaurant (ramen)", "group": "Food", "area": "The Exchange TRX (GS.19.0 & GS.20.0)", "notes": "Special rich ramen, grilled dumplings", "price": "", "src": "V4", "n": 1, "conf": "Low", "lat": 3.1425382, "lon": 101.7180795, "loc": "approx", "mapsUrl": ""}, {"id": 66, "name": "Sweet Potato Factory / Wagyu burger stall (Lot 10)", "cat": "Food stall", "group": "Food", "area": "Lot 10", "notes": "Japanese wagyu burger, wagyu skewer", "price": "9.5/10", "src": "V4", "n": 1, "conf": "Low", "lat": 3.1463524, "lon": 101.7119751, "loc": "approx", "mapsUrl": ""}, {"id": 67, "name": "Chinese Beef Roti stall (TRX)", "cat": "Food stall", "group": "Food", "area": "The Exchange TRX (L Level)", "notes": "Beef roti", "price": "", "src": "V4", "n": 1, "conf": "Low", "lat": 3.1425382, "lon": 101.7180795, "loc": "approx", "mapsUrl": ""}, {"id": 68, "name": "Shake Shack", "cat": "Restaurant (burgers)", "group": "Food", "area": "Kuala Lumpur (branch not shown)", "notes": "ShackMeister burger; Atmosphere Studio merch", "price": "", "src": "V4", "n": 1, "conf": "Medium", "lat": 3.1427073, "lon": 101.7172635, "loc": "exact", "mapsUrl": ""}, {"id": 69, "name": "KLOG Confectionery & Bakery", "cat": "Bakery / Restaurant", "group": "Food", "area": "2 Medan Pasar, City Centre", "notes": "Bakery famous for steak & fries with peppercorn sauce; buttered croissant, mochi fraisier", "price": "Steak & fries RM78.90 (9/10)", "src": "V4, I5", "n": 2, "conf": "High", "lat": 3.1474, "lon": 101.6959, "loc": "approx", "mapsUrl": ""}, {"id": 70, "name": "Vertigo", "cat": "Sky dining", "group": "Food", "area": "Kuala Lumpur", "notes": "", "price": "", "src": "I1", "n": 1, "conf": "Medium", "lat": 3.1505803, "lon": 101.7138232, "loc": "exact", "mapsUrl": ""}, {"id": 71, "name": "Fuego (Troika Sky Dining)", "cat": "Sky dining", "group": "Food", "area": "Troika Sky Dining, KL", "notes": "", "price": "", "src": "I1", "n": 1, "conf": "Medium", "lat": 3.1583115, "lon": 101.717946, "loc": "exact", "mapsUrl": ""}, {"id": 72, "name": "House of Wheat", "cat": "Cafe / Bakery", "group": "Cafe & drinks", "area": "Chow Kit", "notes": "Cave-like interior, sourdough and pastries", "price": "", "src": "V1", "n": 1, "conf": "Medium", "lat": 3.1582465, "lon": 101.6994905, "loc": "approx", "mapsUrl": "https://maps.app.goo.gl/WGtDVGFq9tigjgfB7"}, {"id": 73, "name": "Hideaway Cafe | Taman Yarl", "cat": "Cafe", "group": "Cafe & drinks", "area": "Taman Yarl", "notes": "Homemade butter cakes", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": 3.0721447, "lon": 101.6680804, "loc": "approx", "mapsUrl": "https://maps.app.goo.gl/SKyz4cReKM16n5bA7"}, {"id": 74, "name": "Grumpy Bagels", "cat": "Cafe / Bagels", "group": "Cafe & drinks", "area": "5 Jalan Kamunting", "notes": "In a refurbished 120-year-old 'Diesel Room'; Shroom bagel sandwich", "price": "", "src": "V1, V4", "n": 2, "conf": "High", "lat": 3.1571, "lon": 101.7004, "loc": "approx", "mapsUrl": ""}, {"id": 75, "name": "Blue Dahlia", "cat": "Cafe / Kuih", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "Traditional kuih (18-20 varieties), pandan butter cake, nasi lemak", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": "https://maps.app.goo.gl/tf9oZTZTBPCdqKks7"}, {"id": 76, "name": "Kwong Wah Ais Kacang", "cat": "Dessert shop", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "Cendol since 1958", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": "https://maps.app.goo.gl/HDwhiZLWhFyd2TFd6"}, {"id": 77, "name": "The Oriental Park KLCC", "cat": "Unknown (cafe/bar)", "group": "Cafe & drinks", "area": "KLCC", "notes": "Listed next to KLCC Park in the description; role unclear", "price": "", "src": "V1", "n": 1, "conf": "Low", "lat": 3.1591628, "lon": 101.7133606, "loc": "approx", "mapsUrl": "https://maps.app.goo.gl/tGNvR4VgzM5ZmeMaA"}, {"id": 78, "name": "Tai Zi Ta 太子挞", "cat": "Bakery (mini tarts)", "group": "Food", "area": "Taman Muda", "notes": "", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": 3.1208606, "lon": 101.759466, "loc": "approx", "mapsUrl": "https://maps.app.goo.gl/VB6ZoSZT1zVDLkHc7"}, {"id": 79, "name": "古早味现烤鸡蛋糕 (traditional sponge cake stall)", "cat": "Bakery", "group": "Food", "area": "Taman Muda", "notes": "Must-try sponge cake", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": 3.1208606, "lon": 101.759466, "loc": "approx", "mapsUrl": "https://maps.app.goo.gl/8ZmKwAx1VBYqqkvX7"}, {"id": 80, "name": "Niko Neko Matcha 4.0 (Ampang)", "cat": "Matcha cafe", "group": "Cafe & drinks", "area": "The Campus Ampang", "notes": "4th branch", "price": "", "src": "V1", "n": 1, "conf": "High", "lat": 3.1621846, "lon": 101.7556775, "loc": "approx", "mapsUrl": "https://maps.app.goo.gl/GodXZR5SBSsJMQTG6"}, {"id": 81, "name": "Niko Neko Matcha 2.0 (City Centre)", "cat": "Matcha cafe", "group": "Cafe & drinks", "area": "181 Jalan Tun H S Lee", "notes": "Ajisai 2.0 matcha", "price": "10/10", "src": "V4", "n": 1, "conf": "High", "lat": 3.1428009, "lon": 101.6964143, "loc": "exact", "mapsUrl": ""}, {"id": 82, "name": "Blackstone Bakery", "cat": "Cafe (vintage)", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 83, "name": "The Botanist", "cat": "Cafe / Breakfast", "group": "Cafe & drinks", "area": "Tamarind Square", "notes": "", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": 2.9204951, "lon": 101.636542, "loc": "exact", "mapsUrl": ""}, {"id": 84, "name": "Flat 18", "cat": "Cafe", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "New cafe, breakfast", "price": "", "src": "V2", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 85, "name": "FEEKA by the Park", "cat": "Cafe", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "Gula melaka coffee; live concert nearby; free-to-read books", "price": "", "src": "V3", "n": 1, "conf": "High", "lat": 3.1541, "lon": 101.7185, "loc": "approx", "mapsUrl": "https://maps.app.goo.gl/G7jfYnWe6um4jREy7"}, {"id": 86, "name": "Tangga Cafe", "cat": "Cafe / Kuih", "group": "Cafe & drinks", "area": "Near GMBB (10-min walk)", "notes": "Pandan crepes, kuih", "price": "", "src": "V3", "n": 1, "conf": "High", "lat": 3.1447455, "lon": 101.7045274, "loc": "approx", "mapsUrl": "https://maps.app.goo.gl/8mBBW5BhaWQXgrvk7"}, {"id": 87, "name": "ONO Specialty Coffee & Matcha", "cat": "Cafe", "group": "Cafe & drinks", "area": "River of Life, next to Muara Arts", "notes": "Soda matcha, sandos; formerly in Petaling Jaya", "price": "", "src": "I1, I6", "n": 2, "conf": "High", "lat": 3.1472253, "lon": 101.695192, "loc": "approx", "mapsUrl": ""}, {"id": 88, "name": "Apartment 80", "cat": "Cafe", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "", "price": "", "src": "I1", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 89, "name": "Manisan Dessert Club", "cat": "Cafe / Dessert", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "Poached pear dessert", "price": "", "src": "I1", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 90, "name": "Nonagon Roastery", "cat": "Cafe / Roastery", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "", "price": "", "src": "I1", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 91, "name": "Kopenhagen Coffee", "cat": "Cafe", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "Cinnamon swirl", "price": "", "src": "I1", "n": 1, "conf": "High", "lat": 3.1665908, "lon": 101.6490082, "loc": "exact", "mapsUrl": ""}, {"id": 92, "name": "Kofi", "cat": "Cafe", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "Brunch plate", "price": "", "src": "I1", "n": 1, "conf": "High", "lat": 3.166851, "lon": 101.6489429, "loc": "exact", "mapsUrl": ""}, {"id": 93, "name": "The Glasshopper", "cat": "Cafe", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "", "price": "", "src": "I4", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 94, "name": "Transparent Coffee", "cat": "Cafe", "group": "Cafe & drinks", "area": "REX KL", "notes": "", "price": "", "src": "I4", "n": 1, "conf": "High", "lat": 3.138617, "lon": 101.6973266, "loc": "exact", "mapsUrl": ""}, {"id": 95, "name": "Peca Tea (read as 'Beca Tea' by OCR)", "cat": "Tea shop", "group": "Cafe & drinks", "area": "REX KL (hatch-window order)", "notes": "", "price": "", "src": "I4", "n": 1, "conf": "Medium", "lat": 3.1449909, "lon": 101.6983391, "loc": "approx", "mapsUrl": ""}, {"id": 96, "name": "Yiludou Roastery", "cat": "Cafe / Roastery", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "", "price": "", "src": "I4", "n": 1, "conf": "Medium", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 97, "name": "Bartolo", "cat": "Cafe / Bakery (egg tarts)", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "", "price": "", "src": "I4", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 98, "name": "Hello Boo! (coffee in a hole)", "cat": "Cafe (viral)", "group": "Cafe & drinks", "area": "Kuala Lumpur (pink wall)", "notes": "Order and pay through a hole in the wall; monster hand hands over your drink", "price": "Iced matcha latte 8/10", "src": "I5", "n": 1, "conf": "Medium", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 99, "name": "Chef Kecik Boulangerie", "cat": "Bakery / Cafe", "group": "Cafe & drinks", "area": "Kuala Lumpur", "notes": "Melted chocolate over cheesecake/croissant", "price": "", "src": "I5", "n": 1, "conf": "High", "lat": 3.1416292, "lon": 101.7076154, "loc": "exact", "mapsUrl": ""}, {"id": 100, "name": "Bean Brothers (Starhill)", "cat": "Cafe", "group": "Cafe & drinks", "area": "G36 The Starhill, Jalan Bukit Bintang", "notes": "Espresso, Einspanner", "price": "", "src": "V4", "n": 1, "conf": "High", "lat": 3.1464005, "lon": 101.7108391, "loc": "approx", "mapsUrl": ""}, {"id": 101, "name": "Bu Tian Desserts", "cat": "Dessert / Cookies", "group": "Cafe & drinks", "area": "The Starhill L1 17A", "notes": "Assorted tea cookies", "price": "", "src": "V4", "n": 1, "conf": "High", "lat": 3.1478467, "lon": 101.7131212, "loc": "approx", "mapsUrl": ""}, {"id": 102, "name": "Auntea Jenny", "cat": "Bubble tea", "group": "Cafe & drinks", "area": "Lot 10 area", "notes": "", "price": "", "src": "V4", "n": 1, "conf": "Medium", "lat": 3.1397662, "lon": 101.7081739, "loc": "exact", "mapsUrl": ""}, {"id": 103, "name": "HeyTea", "cat": "Tea chain", "group": "Cafe & drinks", "area": "The Exchange TRX (C.07.0 - C.10.0)", "notes": "", "price": "Grapefruit Boom 8.5/10", "src": "V4", "n": 1, "conf": "High", "lat": 3.1425382, "lon": 101.7180795, "loc": "approx", "mapsUrl": ""}, {"id": 104, "name": "Super Matcha", "cat": "Matcha cafe", "group": "Cafe & drinks", "area": "The Exchange TRX (GS.01.0)", "notes": "Osmanthus / oat cream matcha latte", "price": "", "src": "V4", "n": 1, "conf": "High", "lat": 3.1438195, "lon": 101.7168984, "loc": "exact", "mapsUrl": ""}, {"id": 105, "name": "Matcha Eight", "cat": "Matcha cafe", "group": "Cafe & drinks", "area": "The Exchange TRX", "notes": "Matcha Me Tonight", "price": "9.5/10", "src": "V4", "n": 1, "conf": "High", "lat": 3.1425382, "lon": 101.7180795, "loc": "approx", "mapsUrl": ""}, {"id": 106, "name": "Tofu & Love (Tofu G Gelato)", "cat": "Gelato", "group": "Cafe & drinks", "area": "The Exchange TRX L2", "notes": "Vegan tofu gelato", "price": "10/10", "src": "V4", "n": 1, "conf": "Medium", "lat": 3.1425382, "lon": 101.7180795, "loc": "approx", "mapsUrl": ""}, {"id": 107, "name": "Hot Crush", "cat": "Dessert", "group": "Cafe & drinks", "area": "Pavilion Bukit Bintang", "notes": "", "price": "", "src": "V4", "n": 1, "conf": "Medium", "lat": 3.1496466, "lon": 101.7124161, "loc": "exact", "mapsUrl": ""}, {"id": 108, "name": "ZUS Coffee (KLIA)", "cat": "Coffee chain", "group": "Cafe & drinks", "area": "KL International Airport", "notes": "Iced Spanish latte", "price": "", "src": "V4", "n": 1, "conf": "High", "lat": 2.7456, "lon": 101.7099, "loc": "approx", "mapsUrl": ""}, {"id": 109, "name": "103 Coffee", "cat": "Cafe", "group": "Cafe & drinks", "area": "Jalan Yap Ah Shak", "notes": "", "price": "", "src": "V4", "n": 1, "conf": "Low", "lat": 3.1578645, "lon": 101.7008259, "loc": "exact", "mapsUrl": ""}, {"id": 110, "name": "ANAABU", "cat": "Apparel (local designers)", "group": "Food", "area": "Near Tangga Cafe / GMBB", "notes": "Multicultural heritage designs", "price": "", "src": "V3", "n": 1, "conf": "High", "lat": 3.1431675, "lon": 101.7048939, "loc": "exact", "mapsUrl": "https://maps.app.goo.gl/zQa8VkXU4tcjtJA56"}, {"id": 111, "name": "Analogue (Apotik)", "cat": "Bar / Shop", "group": "Cafe & drinks", "area": "Petaling Street", "notes": "", "price": "", "src": "I2", "n": 1, "conf": "Medium", "lat": 3.1434705, "lon": 101.6977375, "loc": "approx", "mapsUrl": ""}, {"id": 112, "name": "UWU vintage store", "cat": "Vintage shop", "group": "Shopping", "area": "REX KL", "notes": "", "price": "", "src": "I2", "n": 1, "conf": "High", "lat": 3.1449909, "lon": 101.6983391, "loc": "approx", "mapsUrl": ""}, {"id": 113, "name": "The Wes Studio", "cat": "Shop", "group": "Shopping", "area": "REX KLUP", "notes": "", "price": "", "src": "I1, I2", "n": 2, "conf": "High", "lat": 3.1449909, "lon": 101.6983391, "loc": "approx", "mapsUrl": ""}, {"id": 114, "name": "The Object Store (The Objetcs Store)", "cat": "Concept shop", "group": "Shopping", "area": "REX KLUP", "notes": "Name misspelled in the reel", "price": "", "src": "I1, I2", "n": 2, "conf": "High", "lat": 3.1449909, "lon": 101.6983391, "loc": "approx", "mapsUrl": ""}, {"id": 115, "name": "Del'cs Retail", "cat": "Fashion shop", "group": "Shopping", "area": "Kuala Lumpur", "notes": "Spelling read from slide", "price": "", "src": "I1", "n": 1, "conf": "Low", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 116, "name": "FIFTH", "cat": "Fashion shop", "group": "Shopping", "area": "Kuala Lumpur", "notes": "", "price": "", "src": "I1", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 117, "name": "Ghostboy Club", "cat": "Fashion shop", "group": "Shopping", "area": "Kuala Lumpur", "notes": "", "price": "", "src": "I1", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 118, "name": "N E O", "cat": "Fashion shop", "group": "Shopping", "area": "Kuala Lumpur", "notes": "", "price": "", "src": "I1", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 119, "name": "The Vintage Route 66", "cat": "Vintage warehouse", "group": "Shopping", "area": "Near Kuala Lumpur", "notes": "Over 1,000 vintage items; clothes from RM10", "price": "From RM10", "src": "I3", "n": 1, "conf": "High", "lat": null, "lon": null, "loc": "none", "mapsUrl": ""}, {"id": 120, "name": "JBR Bundle", "cat": "Thrift store", "group": "Shopping", "area": "Cawangan Outlets, Kuala Lumpur", "notes": "Clothes from RM0.50 each; shoes, bags, vinyl", "price": "From RM0.50", "src": "I8", "n": 1, "conf": "High", "lat": 3.1990798, "lon": 101.6052659, "loc": "approx", "mapsUrl": ""}, {"id": 121, "name": "Royale Chulan Kuala Lumpur", "cat": "Hotel", "group": "Stay & activities", "area": "Jalan Conlay", "notes": "Heritage-style 5-star; vintage room, pool", "price": "", "src": "V3", "n": 1, "conf": "High", "lat": 3.1496976, "lon": 101.7169644, "loc": "exact", "mapsUrl": "https://maps.app.goo.gl/FmJM6K3QfNECggNS9"}, {"id": 122, "name": "Capri by Fraser, Bukit Bintang", "cat": "Hotel", "group": "Stay & activities", "area": "160 Jalan Imbi, Bukit Bintang", "notes": "", "price": "", "src": "V4", "n": 1, "conf": "High", "lat": 3.1465064, "lon": 101.715173, "loc": "exact", "mapsUrl": ""}, {"id": 123, "name": "Ice Bathhouse", "cat": "Wellness (cold plunge / sauna)", "group": "Stay & activities", "area": "B Lot, Jalan Kiara 5, Mont Kiara 50480", "notes": "Malaysia's 1st social wellness club", "price": "", "src": "I7", "n": 1, "conf": "High", "lat": 3.1683, "lon": 101.647, "loc": "approx", "mapsUrl": ""}, {"id": 124, "name": "Urban Retreat", "cat": "Massage / Spa", "group": "Stay & activities", "area": "Kuala Lumpur", "notes": "Massage", "price": "", "src": "I1", "n": 1, "conf": "Medium", "lat": 3.1668631, "lon": 101.6521889, "loc": "exact", "mapsUrl": ""}, {"id": 125, "name": "GSC Cinema", "cat": "Cinema", "group": "Stay & activities", "area": "Kuala Lumpur", "notes": "Slide says 'gcb', comment says GSC", "price": "", "src": "I1", "n": 1, "conf": "Medium", "lat": 3.118552, "lon": 101.6776086, "loc": "exact", "mapsUrl": ""}, {"id": 126, "name": "Suga Nails - The Campus Ampang", "cat": "Foot massage / Nails", "group": "Stay & activities", "area": "The Campus Ampang", "notes": "30 min foot massage", "price": "MYR 50 / 30 min", "src": "V1", "n": 1, "conf": "Low", "lat": 3.1621846, "lon": 101.7556775, "loc": "approx", "mapsUrl": "https://maps.app.goo.gl/cejRgkBZL5zRYp7h7"}];
+const SOURCES = {"V1": {"title": "3 Days in KL: A Different Side of KL (Riri Travels)", "url": "https://www.youtube.com/watch?v=PpHkMJMrQHc"}, "V2": {"title": "3 Days in Kuala Lumpur | Aesthetic Cafes, Chinatown, Batu Caves... (Riri Travels)", "url": "https://www.youtube.com/watch?v=G1UrANBKY_k"}, "V3": {"title": "Exploring Hidden Gems in KL (Chili & Wasabi)", "url": "https://www.youtube.com/watch?v=VbhzpuHfAO0"}, "V4": {"title": "Kuala Lumpur Vlog: cafe hopping, matcha & eats (Daily Nibbles)", "url": "https://www.youtube.com/watch?v=CMovgsPif68"}, "I1": {"title": "Carousel '4 days in KL' (dayn.q)", "url": "https://www.instagram.com/p/DY1kOirGiR-/"}, "I2": {"title": "Reel '5 hidden spots in KL' (REX KL etc.)", "url": "https://www.instagram.com/reel/DYZhk5xtqfP/"}, "I3": {"title": "Reel: Vintage Route 66 warehouse (Eric / BKK Lifestyle)", "url": "https://www.instagram.com/reel/DfZwsu5IyWP/"}, "I4": {"title": "Reel: 'Where to go in Kuala Lumpur' (SH)", "url": "https://www.instagram.com/reel/Dgr2Pg5Jl3w/"}, "I5": {"title": "Reel: Rating viral food spots in KL (Baochi)", "url": "https://www.instagram.com/reel/DfrBqJ0Rvjh/"}, "I6": {"title": "Reel: new stylish cafe by River of Life (Maria, Russian)", "url": "https://www.instagram.com/reel/DfhJg3EyBU8/"}, "I7": {"title": "Reel: Ice Bathhouse, Mont Kiara (Expats Malaysia)", "url": "https://www.instagram.com/reel/DfE6bqrzK8R/"}, "I8": {"title": "Reel: JBR Bundle thrift store (Eric / BKK Lifestyle)", "url": "https://www.instagram.com/reel/DfWqCAKoMPO/"}};
+const GROUPS = {
+  "Food":        {color:"#e4572e"},
+  "Cafe & drinks":{color:"#8a5a44"},
+  "Sights":      {color:"#2e86ab"},
+  "Shopping":    {color:"#a23b9c"},
+  "Stay & activities":{color:"#2f9e44"},
+};
+const inCore = (la,lo) => la>3.10 && la<3.20 && lo>101.64 && lo<101.78;
+const KL_CENTER = [3.1478, 101.6953];
+const state = { q:"", groups:new Set(Object.keys(GROUPS)), multi:false, hideLow:false, adapter:null, selected:null };
+
+const gmapsUrl = p => p.mapsUrl || ("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.name.replace(/\s*\(.*?\)/g,"") + " Kuala Lumpur"));
+const esc = s => String(s||"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function popupHtml(p) {
+  const srcs = p.src.split(",").map(s=>s.trim()).map(c => SOURCES[c] ? `<a href="${SOURCES[c].url}" target="_blank" rel="noopener">${c}</a>` : c).join(", ");
+  return `<div class="pop"><h3>${esc(p.name)}</h3><div class="c">${esc(p.cat)}${p.area? " &middot; "+esc(p.area):""}</div>` +
+    (p.notes? `<div class="n">${esc(p.notes)}</div>`:"") + (p.price? `<div class="n"><b>${esc(p.price)}</b></div>`:"") +
+    `<div class="c">Seen in: ${srcs} &middot; confidence: ${esc(p.conf)}${p.loc==="approx"?" &middot; <b>approximate location</b>":""}${p.loc==="none"?" &middot; <b>no location</b>":""}</div>` +
+    `<a class="go" href="${gmapsUrl(p)}" target="_blank" rel="noopener">Open in Google Maps</a></div>`;
+}
+
+function visible(p) {
+  if (!state.groups.has(p.group)) return false;
+  if (state.multi && p.n < 2) return false;
+  if (state.hideLow && p.conf === "Low") return false;
+  if (state.q) {
+    const h = (p.name+" "+p.cat+" "+p.area+" "+p.notes).toLowerCase();
+    if (!state.q.toLowerCase().split(/\s+/).every(t => h.includes(t))) return false;
+  }
+  return true;
+}
+
+/* ---------------- Leaflet adapter ---------------- */
+function LeafletAdapter() {
+  const map = L.map("map").setView(KL_CENTER, 12);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:"&copy; OpenStreetMap contributors"}).addTo(map);
+  const cluster = L.markerClusterGroup({maxClusterRadius:35, showCoverageOnHover:false});
+  map.addLayer(cluster);
+  const markers = new Map();
+  PLACES.forEach(p => {
+    if (p.lat == null) return;
+    const icon = L.divIcon({className:"", html:`<div class="pin ${p.loc==="approx"?"approx":""}" style="background:${GROUPS[p.group].color}"></div>`, iconSize:[14,14], iconAnchor:[7,7], popupAnchor:[0,-8]});
+    const m = L.marker([p.lat,p.lon], {icon, title:p.name}).bindPopup(popupHtml(p));
+    m.on("click", () => select(p.id, false));
+    markers.set(p.id, m);
+  });
+  return {
+    name:"leaflet",
+    refresh(ids) {
+      cluster.clearLayers();
+      const arr = []; markers.forEach((m,id) => { if (ids.has(id)) arr.push(m); });
+      cluster.addLayers(arr);
+    },
+    focus(p) { const m = markers.get(p.id); if (!m) return; map.setView(m.getLatLng(), Math.max(map.getZoom(), 16), {animate:true}); cluster.zoomToShowLayer(m, () => m.openPopup()); },
+    fit(ids) {
+      const pts = PLACES.filter(p => ids.has(p.id) && p.lat!=null && inCore(p.lat,p.lon)).map(p => [p.lat,p.lon]);
+      if (pts.length) map.fitBounds(pts, {padding:[40,40], maxZoom:14});
+    },
+    destroy() { map.remove(); }
+  };
+}
+
+/* ---------------- Google Maps adapter ---------------- */
+function loadGoogle(key) {
+  return new Promise((res, rej) => {
+    if (window.google && google.maps && google.maps.importLibrary) return res();
+    window.__gm = () => res();
+    const s = document.createElement("script");
+    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&loading=async&callback=__gm&v=weekly`;
+    s.onerror = () => rej(new Error("Could not load Google Maps (check the API key)"));
+    document.head.appendChild(s);
+  });
+}
+async function GoogleAdapter(key) {
+  await loadGoogle(key);
+  const { Map, InfoWindow } = await google.maps.importLibrary("maps");
+  const { AdvancedMarkerElement, PinElement } = await google.maps.importLibrary("marker");
+  const { Place } = await google.maps.importLibrary("places");
+  const el = document.getElementById("map");
+  const map = new Map(el, {center:{lat:KL_CENTER[0],lng:KL_CENTER[1]}, zoom:12, mapId:"DEMO_MAP_ID", gestureHandling:"greedy"});
+  const info = new InfoWindow();
+  const markers = new Map();
+  const cacheKey = "kl_gplaces_v1";
+  const cache = JSON.parse(localStorage.getItem(cacheKey) || "{}");
+  const status = document.getElementById("count");
+  const bias = {west:101.55, east:101.85, south:2.95, north:3.30};
+
+  async function resolve(p) {
+    if (cache[p.id]) return cache[p.id];
+    const q = p.name.replace(/\s*\(.*?\)/g," ").replace(/@/g," ").trim() + (p.area ? ", " + p.area : "") + ", Kuala Lumpur";
+    try {
+      const { places } = await Place.searchByText({ textQuery:q, fields:["location","displayName","formattedAddress","id"], locationBias:bias, maxResultCount:1 });
+      if (places && places[0] && places[0].location) {
+        const pl = places[0];
+        cache[p.id] = {lat:pl.location.lat(), lng:pl.location.lng(), gname:pl.displayName, addr:pl.formattedAddress, pid:pl.id};
+        localStorage.setItem(cacheKey, JSON.stringify(cache));
+        return cache[p.id];
+      }
+    } catch (e) { console.warn("lookup failed", p.name, e); }
+    cache[p.id] = {fail:true};
+    localStorage.setItem(cacheKey, JSON.stringify(cache));
+    return cache[p.id];
+  }
+  function make(p, r) {
+    const pin = new PinElement({background:GROUPS[p.group].color, borderColor:"#fff", glyphColor:"#fff", scale:.8});
+    const m = new AdvancedMarkerElement({map, position:{lat:r.lat,lng:r.lng}, title:p.name, content:pin.element});
+    m.addListener("click", () => { select(p.id, false); open(p, m, r); });
+    markers.set(p.id, m);
+    p.glat = r.lat; p.glng = r.lng; p.gaddr = r.addr; if (r.pid) p.mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name)}&query_place_id=${r.pid}`;
+  }
+  function open(p, m, r) {
+    info.setContent(popupHtml(Object.assign({}, p, {loc:"exact"})) + (r && r.addr ? `<div class="c" style="margin-top:4px">${esc(r.addr)}</div>`:""));
+    info.open({map, anchor:m});
+  }
+  // resolve everything (cached), a few at a time
+  let done = 0, failed = 0;
+  const queue = PLACES.slice();
+  async function worker() {
+    while (queue.length) {
+      const p = queue.shift();
+      const r = await resolve(p);
+      done++;
+      if (r.fail) { failed++; p.loc = "none"; } else make(p, r);
+      status.textContent = `Looking up places on Google Maps... ${done}/${PLACES.length}` + (failed? ` (${failed} not found)`:"");
+      if (state.adapter && state.adapter.refresh) renderList();
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  PLACES.forEach(p => { if (p.glat != null) { p.lat = p.glat; p.lon = p.glng; p.loc = "exact"; } });
+  return {
+    name:"google",
+    refresh(ids) { markers.forEach((m,id) => { m.map = ids.has(id) ? map : null; }); },
+    focus(p) { const m = markers.get(p.id); if (!m) return; map.panTo(m.position); map.setZoom(Math.max(map.getZoom(), 16)); open(p, m, cache[p.id]); },
+    fit(ids) {
+      const b = new google.maps.LatLngBounds(); let n = 0;
+      PLACES.forEach(p => { if (ids.has(p.id) && p.glat != null && inCore(p.glat,p.glng)) { b.extend({lat:p.glat,lng:p.glng}); n++; } });
+      if (n) map.fitBounds(b, 60);
+    },
+    destroy() { markers.forEach(m => m.map = null); }
+  };
+}
+
+/* ---------------- UI ---------------- */
+function currentIds() { return new Set(PLACES.filter(visible).map(p => p.id)); }
+function renderList() {
+  const vis = PLACES.filter(visible);
+  document.getElementById("count").textContent = `${vis.length} of ${PLACES.length} places` +
+    ` \u00b7 ${vis.filter(p=>p.lat==null).length} without a map position`;
+  const list = document.getElementById("list");
+  list.innerHTML = vis.map(p => `<div class="item" data-id="${p.id}">
+    <div class="t"><span class="dot" style="background:${GROUPS[p.group].color}"></span><span>${esc(p.name)}</span>
+      ${p.n>1?`<span class="tag multi">${p.n} videos</span>`:""}
+      ${p.lat==null?`<span class="tag none">no pin</span>`:(p.loc==="approx"?`<span class="tag approx">approx</span>`:"")}</div>
+    <div class="m">${esc(p.cat)}${p.area? " \u00b7 "+esc(p.area):""}</div></div>`).join("");
+  if (state.adapter) state.adapter.refresh(new Set(vis.map(p => p.id)));
+}
+function select(id, focus=true) {
+  state.selected = id;
+  const p = PLACES.find(x => x.id === id);
+  document.querySelectorAll(".item").forEach(e => e.style.background = (+e.dataset.id === id) ? "#eef3fb" : "");
+  const it = document.querySelector(`.item[data-id="${id}"]`);
+  if (it && !focus) it.scrollIntoView({block:"nearest"});
+  if (focus) {
+    if (p.lat == null) window.open(gmapsUrl(p), "_blank");
+    else state.adapter.focus(p);
+  }
+}
+document.getElementById("list").addEventListener("click", e => {
+  const it = e.target.closest(".item"); if (it) select(+it.dataset.id, true);
+});
+const chips = document.getElementById("chips");
+Object.entries(GROUPS).forEach(([g,v]) => {
+  const c = document.createElement("div"); c.className = "chip";
+  c.innerHTML = `<span class="dot" style="background:${v.color}"></span>${g}`;
+  c.onclick = () => { state.groups.has(g) ? state.groups.delete(g) : state.groups.add(g); c.classList.toggle("off", !state.groups.has(g)); renderList(); };
+  chips.appendChild(c);
+});
+document.getElementById("q").oninput = e => { state.q = e.target.value.trim(); renderList(); };
+document.getElementById("multi").onchange = e => { state.multi = e.target.checked; renderList(); };
+document.getElementById("hideLow").onchange = e => { state.hideLow = e.target.checked; renderList(); };
+
+const gbtn = document.getElementById("gbtn");
+gbtn.onclick = async () => {
+  if (state.adapter && state.adapter.name === "google") { localStorage.removeItem("kl_gmaps_on"); location.reload(); return; }
+  let key = localStorage.getItem("kl_gmaps_key") || "";
+  key = prompt("Paste a Google Maps JavaScript API key (Maps JavaScript API + Places API (New) enabled).\nIt stays in this browser only.", key) || "";
+  if (!key) return;
+  localStorage.setItem("kl_gmaps_key", key); localStorage.setItem("kl_gmaps_on", "1");
+  location.reload();
+};
+async function boot() {
+  const key = localStorage.getItem("kl_gmaps_key");
+  if (localStorage.getItem("kl_gmaps_on") && key) {
+    try {
+      gbtn.textContent = "Loading Google Maps...";
+      state.adapter = {name:"pending", refresh(){}, focus(){}, fit(){}};
+      renderList();
+      const ad = await GoogleAdapter(key);
+      state.adapter = ad; gbtn.textContent = "Back to OpenStreetMap";
+      renderList(); ad.fit(currentIds());
+      return;
+    } catch (e) {
+      alert(e.message + "\nFalling back to OpenStreetMap.");
+      localStorage.removeItem("kl_gmaps_on");
+      location.reload(); return;
+    }
+  }
+  state.adapter = LeafletAdapter();
+  renderList(); state.adapter.fit(currentIds());
+}
+boot();
+</script>
+</body>
+</html>
