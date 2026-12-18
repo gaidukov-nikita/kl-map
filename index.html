@@ -114,6 +114,7 @@ function LeafletAdapter() {
   const map = L.map("map").setView(KL_CENTER, 12);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:"&copy; OpenStreetMap contributors"}).addTo(map);
   const layer = L.layerGroup().addTo(map);
+  map.createPane("me"); map.getPane("me").style.zIndex = 650; map.getPane("me").style.pointerEvents = "none";
   const markers = new Map();
   // places that share the exact same coordinates are fanned out in a small circle so none is hidden
   const buckets = {};
@@ -143,8 +144,8 @@ function LeafletAdapter() {
     },
     setMe(me, first) {
       if (!this._dot) {
-        this._acc = L.circle([me.lat,me.lon], {radius:me.acc, color:"#1a73e8", weight:1, fillOpacity:.1}).addTo(map);
-        this._dot = L.circleMarker([me.lat,me.lon], {radius:8, color:"#fff", weight:3, fillColor:"#1a73e8", fillOpacity:1}).bindTooltip("You are here").addTo(map);
+        this._acc = L.circle([me.lat,me.lon], {pane:"me", radius:me.acc, color:"#1a73e8", weight:1, fillOpacity:.1}).addTo(map);
+        this._dot = L.circleMarker([me.lat,me.lon], {pane:"me", radius:9, color:"#fff", weight:3, fillColor:"#1a73e8", fillOpacity:1}).bindTooltip("You are here").addTo(map);
       } else { this._acc.setLatLng([me.lat,me.lon]).setRadius(me.acc); this._dot.setLatLng([me.lat,me.lon]); }
       if (first) map.setView([me.lat,me.lon], Math.max(map.getZoom(), 15));
     },
@@ -305,7 +306,7 @@ function onFix(pos) {
     locStat(far < 80 ? "" : `You are about ${Math.round(far).toLocaleString()} km from Kuala Lumpur. Use "Show KL" to go back to the places.`);
   }
   firstFix = false;
-  document.getElementById("locbtn").textContent = "Hide my location";
+  document.getElementById("locbtn").textContent = "Center on me";
   document.getElementById("nearLbl").style.display = "";
   renderList();
 }
@@ -315,17 +316,25 @@ function onErr(err) {
     : "Timed out waiting for a location fix. Try again, ideally with Wi-Fi or GPS on.";
   if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
   document.getElementById("locbtn").textContent = "My location";
-  locStat(msg);
+  locStat((inApp ? "You opened this inside another app, which usually blocks location. Open the link in Safari or Chrome instead. " : "")
+    + msg + (/iPhone|iPad/.test(navigator.userAgent) ? " On iPhone: Settings > Privacy & Security > Location Services must be on, and Safari Websites set to 'While Using'." : ""));
+}
+const inApp = /Instagram|FBAN|FBAV|Telegram|Line\/|WhatsApp|TikTok|Snapchat|wv\)/i.test(navigator.userAgent);
+function startLoc() {
+  if (!("geolocation" in navigator)) { locStat("This browser does not support location."); return; }
+  if (!window.isSecureContext) { locStat("Location needs HTTPS. Open the https:// version of this page."); return; }
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  firstFix = true; locStat("Finding your location... allow it if your browser asks.");
+  document.getElementById("locbtn").textContent = "Locating...";
+  let gotAny = false;
+  const ok = pos => { gotAny = true; onFix(pos); };
+  navigator.geolocation.getCurrentPosition(ok, err => { if (!gotAny && err.code === 1) onErr(err); }, {enableHighAccuracy:false, maximumAge:60000, timeout:15000});
+  watchId = navigator.geolocation.watchPosition(ok, err => { if (!gotAny) onErr(err); }, {enableHighAccuracy:true, maximumAge:10000, timeout:30000});
 }
 document.getElementById("locbtn").onclick = () => {
-  if (!("geolocation" in navigator)) { locStat("This browser does not support location."); return; }
-  if (watchId !== null || state.me) { stopLoc(); return; }
-  if (!window.isSecureContext) { locStat("Location needs HTTPS. Open the https:// version of this page."); return; }
-  firstFix = true; locStat("Asking for your location... (allow it in the browser prompt)");
-  document.getElementById("locbtn").textContent = "Locating...";
-  // quick low-accuracy fix first, then keep refining
-  navigator.geolocation.getCurrentPosition(onFix, () => {}, {enableHighAccuracy:false, maximumAge:60000, timeout:10000});
-  watchId = navigator.geolocation.watchPosition(onFix, onErr, {enableHighAccuracy:true, maximumAge:10000, timeout:30000});
+  // tapping again recentres on you instead of switching location off
+  if (state.me) { state.adapter.setMe(state.me, true); return; }
+  startLoc();
 };
 document.getElementById("klbtn").onclick = () => state.adapter.fit(currentIds());
 const gbtn = document.getElementById("gbtn");
@@ -347,7 +356,7 @@ async function boot() {
       const ad = await GoogleAdapter(key);
       state.adapter = ad; gbtn.textContent = "Back to OpenStreetMap";
       renderList(); ad.fit(currentIds());
-      document.getElementById("locbtn").click();
+      startLoc();
       return;
     } catch (e) {
       alert(e.message + "\nFalling back to OpenStreetMap.");
@@ -357,7 +366,7 @@ async function boot() {
   }
   state.adapter = LeafletAdapter();
   renderList(); state.adapter.fit(currentIds());
-  document.getElementById("locbtn").click();
+  startLoc();
 }
 boot();
 </script>
