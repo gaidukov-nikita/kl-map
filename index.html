@@ -57,6 +57,7 @@
         <label id="nearLbl" style="display:none"><input type="checkbox" id="near"> nearest first</label>
         <span style="flex:1"></span>
         <button class="btn" id="locbtn">My location</button>
+        <button class="btn" id="klbtn">Show KL</button>
         <button class="btn" id="gbtn">Use Google Maps</button>
       </div>
     </div>
@@ -299,10 +300,9 @@ let firstFix = true;
 function onFix(pos) {
   state.me = {lat:pos.coords.latitude, lon:pos.coords.longitude, acc:pos.coords.accuracy};
   const far = km(state.me.lat, state.me.lon, KL_CENTER[0], KL_CENTER[1]);
-  state.adapter.setMe(state.me, firstFix && far < 80);
+  state.adapter.setMe(state.me, firstFix);
   if (firstFix) {
-    locStat(far < 80 ? `Location found (accuracy ~${Math.round(state.me.acc)} m).`
-      : `You are about ${Math.round(far).toLocaleString()} km from Kuala Lumpur, so your dot is outside this map view. Distances below are measured from you.`);
+    locStat(far < 80 ? "" : `You are about ${Math.round(far).toLocaleString()} km from Kuala Lumpur. Use "Show KL" to go back to the places.`);
   }
   firstFix = false;
   document.getElementById("locbtn").textContent = "Hide my location";
@@ -327,6 +327,7 @@ document.getElementById("locbtn").onclick = () => {
   navigator.geolocation.getCurrentPosition(onFix, () => {}, {enableHighAccuracy:false, maximumAge:60000, timeout:10000});
   watchId = navigator.geolocation.watchPosition(onFix, onErr, {enableHighAccuracy:true, maximumAge:10000, timeout:30000});
 };
+document.getElementById("klbtn").onclick = () => state.adapter.fit(currentIds());
 const gbtn = document.getElementById("gbtn");
 gbtn.onclick = async () => {
   if (state.adapter && state.adapter.name === "google") { localStorage.removeItem("kl_gmaps_on"); location.reload(); return; }
@@ -346,6 +347,7 @@ async function boot() {
       const ad = await GoogleAdapter(key);
       state.adapter = ad; gbtn.textContent = "Back to OpenStreetMap";
       renderList(); ad.fit(currentIds());
+      document.getElementById("locbtn").click();
       return;
     } catch (e) {
       alert(e.message + "\nFalling back to OpenStreetMap.");
@@ -355,6 +357,7 @@ async function boot() {
   }
   state.adapter = LeafletAdapter();
   renderList(); state.adapter.fit(currentIds());
+  document.getElementById("locbtn").click();
 }
 boot();
 </script>
