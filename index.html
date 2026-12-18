@@ -56,7 +56,9 @@
       <div id="tools">
         <label><input type="checkbox" id="multi"> only in 2+ videos</label>
         <label><input type="checkbox" id="hideLow"> hide low confidence</label>
+        <label id="nearLbl" style="display:none"><input type="checkbox" id="near"> nearest first</label>
         <span style="flex:1"></span>
+        <button class="btn" id="locbtn">My location</button>
         <button class="btn" id="gbtn">Use Google Maps</button>
       </div>
     </div>
@@ -80,8 +82,12 @@ const GROUPS = {
 };
 const inCore = (la,lo) => la>3.10 && la<3.20 && lo>101.64 && lo<101.78;
 const KL_CENTER = [3.1478, 101.6953];
-const state = { q:"", groups:new Set(Object.keys(GROUPS)), multi:false, hideLow:false, adapter:null, selected:null };
+const state = { q:"", groups:new Set(Object.keys(GROUPS)), multi:false, hideLow:false, adapter:null, selected:null, me:null, nearest:false };
 
+const km = (a,b,c,d) => { const r=x=>x*Math.PI/180, R=6371; const dl=r(c-a), dn=r(d-b);
+  const h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dn/2)**2; return 2*R*Math.asin(Math.sqrt(h)); };
+const distOf = p => (state.me && p.lat!=null) ? km(state.me.lat,state.me.lon,p.lat,p.lon) : null;
+const fmtD = d => d<1 ? Math.round(d*1000)+" m" : d.toFixed(d<10?1:0)+" km";
 const gmapsUrl = p => p.mapsUrl || ("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.name.replace(/\s*\(.*?\)/g,"") + " Kuala Lumpur"));
 const esc = s => String(s||"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
@@ -129,6 +135,13 @@ function LeafletAdapter() {
     fit(ids) {
       const pts = PLACES.filter(p => ids.has(p.id) && p.lat!=null && inCore(p.lat,p.lon)).map(p => [p.lat,p.lon]);
       if (pts.length) map.fitBounds(pts, {padding:[40,40], maxZoom:14});
+    },
+    setMe(me, first) {
+      if (!this._dot) {
+        this._acc = L.circle([me.lat,me.lon], {radius:me.acc, color:"#1a73e8", weight:1, fillOpacity:.1}).addTo(map);
+        this._dot = L.circleMarker([me.lat,me.lon], {radius:8, color:"#fff", weight:3, fillColor:"#1a73e8", fillOpacity:1}).bindTooltip("You are here").addTo(map);
+      } else { this._acc.setLatLng([me.lat,me.lon]).setRadius(me.acc); this._dot.setLatLng([me.lat,me.lon]); }
+      if (first) map.setView([me.lat,me.lon], Math.max(map.getZoom(), 15));
     },
     destroy() { map.remove(); }
   };
@@ -210,6 +223,16 @@ async function GoogleAdapter(key) {
       PLACES.forEach(p => { if (ids.has(p.id) && p.glat != null && inCore(p.glat,p.glng)) { b.extend({lat:p.glat,lng:p.glng}); n++; } });
       if (n) map.fitBounds(b, 60);
     },
+    setMe(me, first) {
+      const pos = {lat:me.lat, lng:me.lon};
+      if (!this._dot) {
+        const d = document.createElement("div");
+        d.style.cssText = "width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.3)";
+        this._dot = new AdvancedMarkerElement({map, position:pos, content:d, title:"You are here", zIndex:9999});
+        this._acc = new google.maps.Circle({map, center:pos, radius:me.acc, strokeColor:"#1a73e8", strokeWeight:1, fillColor:"#1a73e8", fillOpacity:.1});
+      } else { this._dot.position = pos; this._acc.setCenter(pos); this._acc.setRadius(me.acc); }
+      if (first) { map.panTo(pos); map.setZoom(Math.max(map.getZoom(), 15)); }
+    },
     destroy() { markers.forEach(m => m.map = null); }
   };
 }
@@ -218,13 +241,15 @@ async function GoogleAdapter(key) {
 function currentIds() { return new Set(PLACES.filter(visible).map(p => p.id)); }
 function renderList() {
   const vis = PLACES.filter(visible);
+  if (state.nearest && state.me) vis.sort((a,b) => (distOf(a) ?? 1e9) - (distOf(b) ?? 1e9));
   document.getElementById("count").textContent = `${vis.length} of ${PLACES.length} places` +
     ` \u00b7 ${vis.filter(p=>p.lat==null).length} without a map position`;
   const list = document.getElementById("list");
   list.innerHTML = vis.map(p => `<div class="item" data-id="${p.id}">
     <div class="t"><span class="dot" style="background:${GROUPS[p.group].color}"></span><span>${esc(p.name)}</span>
       ${p.n>1?`<span class="tag multi">${p.n} videos</span>`:""}
-      ${p.lat==null?`<span class="tag none">no pin</span>`:(p.loc==="approx"?`<span class="tag approx">approx</span>`:"")}</div>
+      ${p.lat==null?`<span class="tag none">no pin</span>`:(p.loc==="approx"?`<span class="tag approx">approx</span>`:"")}
+      ${distOf(p)!=null?`<span class="tag" style="margin-left:auto">${fmtD(distOf(p))}</span>`:""}</div>
     <div class="m">${esc(p.cat)}${p.area? " \u00b7 "+esc(p.area):""}</div></div>`).join("");
   if (state.adapter) state.adapter.refresh(new Set(vis.map(p => p.id)));
 }
@@ -253,6 +278,24 @@ document.getElementById("q").oninput = e => { state.q = e.target.value.trim(); r
 document.getElementById("multi").onchange = e => { state.multi = e.target.checked; renderList(); };
 document.getElementById("hideLow").onchange = e => { state.hideLow = e.target.checked; renderList(); };
 
+document.getElementById("near").onchange = e => { state.nearest = e.target.checked; renderList(); };
+let watchId = null;
+document.getElementById("locbtn").onclick = () => {
+  const b = document.getElementById("locbtn");
+  if (!("geolocation" in navigator)) { alert("This browser does not support location."); return; }
+  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; state.me = null; b.textContent = "My location"; document.getElementById("nearLbl").style.display = "none"; renderList(); return; }
+  b.textContent = "Locating...";
+  let first = true;
+  watchId = navigator.geolocation.watchPosition(pos => {
+    state.me = {lat:pos.coords.latitude, lon:pos.coords.longitude, acc:pos.coords.accuracy};
+    state.adapter.setMe(state.me, first); first = false;
+    b.textContent = "Hide my location"; document.getElementById("nearLbl").style.display = "";
+    renderList();
+  }, err => {
+    watchId = null; b.textContent = "My location";
+    alert(err.code === 1 ? "Location permission was denied. Allow it for this site in your browser settings and try again." : "Could not get your location: " + err.message);
+  }, {enableHighAccuracy:true, maximumAge:10000, timeout:20000});
+};
 const gbtn = document.getElementById("gbtn");
 gbtn.onclick = async () => {
   if (state.adapter && state.adapter.name === "google") { localStorage.removeItem("kl_gmaps_on"); location.reload(); return; }
@@ -267,7 +310,7 @@ async function boot() {
   if (localStorage.getItem("kl_gmaps_on") && key) {
     try {
       gbtn.textContent = "Loading Google Maps...";
-      state.adapter = {name:"pending", refresh(){}, focus(){}, fit(){}};
+      state.adapter = {name:"pending", refresh(){}, focus(){}, fit(){}, setMe(){}};
       renderList();
       const ad = await GoogleAdapter(key);
       state.adapter = ad; gbtn.textContent = "Back to OpenStreetMap";
